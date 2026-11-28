@@ -3,7 +3,14 @@ import re
 import pytest
 from fastapi.testclient import TestClient
 
-from flyright.api.deps import get_gateway, get_repo, get_usage_repo
+from flyright.api.deps import (
+    get_gateway,
+    get_ingest_repo,
+    get_manifest,
+    get_queue,
+    get_repo,
+    get_usage_repo,
+)
 from flyright.api.main import create_app
 from flyright.config import Settings
 from flyright.llm.gateway import FakeLLM, LLMGateway
@@ -12,6 +19,25 @@ SAMPLE = [
     {"id": "001", "title": "Alpha guideline", "year": 2023},
     {"id": "002", "title": "Beta circular", "year": 2024},
     {"id": "003", "title": "Gamma notice", "year": 2025},
+]
+
+INGEST_MANIFEST = [
+    {
+        "url": "https://example.com/alpha.pdf",
+        "source": "example",
+        "title": "Alpha guideline",
+        "sha256": "a" * 64,
+        "status": "downloaded",
+        "path": "data/alpha.pdf",
+    },
+    {
+        "url": "https://example.com/beta.pdf",
+        "source": "example",
+        "title": "Beta circular",
+        "sha256": "b" * 64,
+        "status": "downloaded",
+        "path": "data/beta.pdf",
+    },
 ]
 
 
@@ -56,22 +82,97 @@ class FakeUsage:
         ]
 
 
+class FakeIngestRepository:
+    def __init__(self):
+        self.records = []
+        self.failed = []
+        self.job_id = "test-ingest-job"
+        self.next_item_id = 1
+
+    async def known_ids(self):
+        return set()
+
+    async def create(self, records):
+        self.records = records
+        self.next_item_id = len(records) + 1
+        return self.job_id
+
+    async def open_item_ids(self, job_id=None):
+        return list(range(1, self.next_item_id))
+
+    async def progress(self, job_id):
+        if job_id != self.job_id:
+            return {
+                "job_id": job_id,
+                "total": 0,
+                "queued": 0,
+                "running": 0,
+                "done": 0,
+                "skipped": 0,
+                "failed": 0,
+            }
+
+        return {
+            "job_id": job_id,
+            "total": len(self.records),
+            "queued": len(self.records),
+            "running": 0,
+            "done": 0,
+            "skipped": 0,
+            "failed": 0,
+        }
+
+    async def dead_letter(self, job_id=None):
+        return [item for item in self.failed if job_id is None or item.get("job_id") == job_id]
+
+    async def failed_records(self, job_id=None):
+        return [
+            item["record"] for item in self.failed if job_id is None or item.get("job_id") == job_id
+        ]
+
+
+class FakeQueue:
+    def __init__(self):
+        self.item_ids = []
+
+    async def put(self, item_ids):
+        self.item_ids.extend(item_ids)
+        return len(item_ids)
+
+    async def close(self):
+        pass
+
+
 @pytest.fixture
 def llm():
     return FakeLLM()
 
 
 @pytest.fixture
-def client(tmp_path, llm):
+def fake_ingest_repo():
+    return FakeIngestRepository()
+
+
+@pytest.fixture
+def fake_queue():
+    return FakeQueue()
+
+
+@pytest.fixture
+def client(tmp_path, llm, fake_ingest_repo, fake_queue):
     settings = Settings(
         app_env="ci",
         data_file=tmp_path / "records.json",
+        admin_token="test-admin",
     )
     app = create_app(settings)
 
     app.dependency_overrides[get_repo] = FakeRepository
     app.dependency_overrides[get_gateway] = lambda: LLMGateway([llm])
     app.dependency_overrides[get_usage_repo] = lambda: FakeUsage()
+    app.dependency_overrides[get_ingest_repo] = lambda: fake_ingest_repo
+    app.dependency_overrides[get_queue] = lambda: fake_queue
+    app.dependency_overrides[get_manifest] = lambda: INGEST_MANIFEST
 
     with TestClient(app) as test_client:
         yield test_client
