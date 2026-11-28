@@ -59,19 +59,17 @@ class IngestRepository:
             "failed": counts.get("failed", 0),
         }
 
-    async def dead_letter(self, job_id: str) -> list[dict]:
-        """Return failed items for inspection."""
-        rows = await self.session.scalars(
-            select(IngestItem)
-            .where(
-                IngestItem.job_id == job_id,
-                IngestItem.status == "failed",
-            )
-            .order_by(IngestItem.id)
-        )
+    async def dead_letter(self, job_id: str | None = None) -> list[dict]:
+        """Return failed items, optionally restricted to one job."""
+        stmt = select(IngestItem).where(IngestItem.status == "failed").order_by(IngestItem.id)
+        if job_id is not None:
+            stmt = stmt.where(IngestItem.job_id == job_id)
+
+        rows = await self.session.scalars(stmt)
         return [
             {
                 "id": item.id,
+                "job_id": item.job_id,
                 "record": item.record,
                 "attempts": item.attempts,
                 "error": item.error,
@@ -79,14 +77,13 @@ class IngestRepository:
             for item in rows
         ]
 
-    async def failed_records(self, job_id: str) -> list[dict]:
-        """Return the source records belonging to failed items."""
-        rows = await self.session.scalars(
-            select(IngestItem.record).where(
-                IngestItem.job_id == job_id,
-                IngestItem.status == "failed",
-            )
-        )
+    async def failed_records(self, job_id: str | None = None) -> list[dict]:
+        """Return failed source records, optionally restricted to one job."""
+        stmt = select(IngestItem.record).where(IngestItem.status == "failed")
+        if job_id is not None:
+            stmt = stmt.where(IngestItem.job_id == job_id)
+
+        rows = await self.session.scalars(stmt)
         return list(rows)
 
     async def open_item_ids(self, job_id: str | None = None) -> list[int]:
@@ -96,7 +93,6 @@ class IngestRepository:
             .where(IngestItem.status.in_(("queued", "running")))
             .order_by(IngestItem.id)
         )
-
         if job_id is not None:
             stmt = stmt.where(IngestItem.job_id == job_id)
 
