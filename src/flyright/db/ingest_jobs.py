@@ -20,10 +20,8 @@ class IngestRepository:
         self.session = session
 
     async def known_ids(self) -> set[str]:
-        """Return hashes already parsed or previously marked as parse failures."""
-        parsed = await self.session.scalars(
-            select(Document.sha256).where(Document.doc_type != "record")
-        )
+        """Return hashes of all documents and previously failed files."""
+        parsed = await self.session.scalars(select(Document.sha256))
         failed = await self.session.scalars(select(ParseFailure.sha256))
         return set(parsed).union(failed)
 

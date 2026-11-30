@@ -16,13 +16,13 @@ def test_plan_selects_downloaded_records():
     assert result[0]["sha256"] == "a" * 64
 
 
-def test_plan_skips_duplicates_and_known_ids():
+def test_plan_skips_duplicates_and_known_hashes():
     records = [
         {"status": "downloaded", "sha256": "a" * 64},
         {"status": "downloaded", "sha256": "a" * 64},
         {"status": "downloaded", "sha256": "b" * 64},
     ]
-    result = plan(records, {"f-" + "b" * 20})
+    result = plan(records, {"b" * 64})
     assert len(result) == 1
     assert result[0]["sha256"] == "a" * 64
 
