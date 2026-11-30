@@ -1256,3 +1256,135 @@ Capacity comparison with `docs/CAPACITY.md` (2026-11-25 baseline):
 - The discrepancy in the failed PDF filename between the earlier notes and generated report needs verification.
 
 **D10 conclusion:** Worker interruption and recovery, duplicate verification, dead-letter inspection and retry, Docker Compose setup, ingestion reporting, capacity page comparison and personal learning notes are documented. First-run throughput, live Render verification, exact recovery timing and the failed PDF filename discrepancy remain outstanding.
+
+## Parser comparison
+
+| File | Parser A | A chars | A tables | A sec | Parser B | B chars | B tables | B sec | Better parser and why |
+| `data\raw\moca\annual-report-2023-24.pdf` | PyMuPDF | 496259 | 0 | 8.94 | pypdf | 474632 | 0 | 27.02 | TODO: inspect and decide |
+| `data\raw\moca\annual-report-2024-25.pdf` | PyMuPDF | 411622 | 0 | 4.87 | pypdf | 393736 | 0 | 16.93 | TODO: inspect and decide |
+| `data\raw\moca\annual-report-2019-20.pdf` | PyMuPDF | 241644 | 0 | 3.19 | pypdf | 232601 | 0 | 10.7 | TODO: inspect and decide |
+| `data\raw\moca\annual-report-2022-23.pdf` | PyMuPDF | 373203 | 0 | 3.39 | pypdf | 352436 | 0 | 16.27 | TODO: inspect and decide |
+| `data\raw\moca\annual-report-2018-19.pdf` | PyMuPDF | 329314 | 0 | 3.2 | pypdf | 315241 | 0 | 12.93 | TODO: inspect and decide |
+| `data\raw\moca\annual-report-2020-21.pdf` | PyMuPDF | 337711 | 0 | 3.17 | pypdf | 327971 | 0 | 11.8 | TODO: inspect and decide |
+| `data\raw\moca\annual-report-2021-22.pdf` | PyMuPDF | 333601 | 0 | 3.02 | pypdf | 308015 | 0 | 13.97 | TODO: inspect and decide |
+| `data\raw\dgca\upload-5246a2aa.pdf` | PyMuPDF | 191275 | 56 | 12.97 | pypdf | 162365 | 0 | 6.73 | TODO: inspect and decide |
+| `data\raw\dgca\upload-2b704f8c.pdf` | PyMuPDF | 0 | 0 | 0.04 | pypdf | 0 | 0 | 0.01 | TODO: inspect and decide |
+| `data\raw\dgca\upload-f576f41e.pdf` | PyMuPDF | 0 | 0 | 0.01 | pypdf | 0 | 0 | 0.0 | TODO: inspect and decide |
+
+Review at least three files manually. Fill in the final column with the better parser and a short reason.
+
+<!-- parsers:start -->
+## Parser comparison
+
+| File | Parser A | A chars | A tables | A sec | Parser B | B chars | B tables | B sec | Better parser and why |
+|---|---|---:|---:|---:|---|---:|---:|---:|---|
+| `data\raw\moca\annual-report-2023-24.pdf` | PyMuPDF | 496259 | 0 | 8.57 | pypdf | 474632 | 0 | 24.75 | PyMuPDF: more text extracted |
+| `data\raw\moca\annual-report-2024-25.pdf` | PyMuPDF | 411622 | 0 | 4.66 | pypdf | 393736 | 0 | 16.36 | PyMuPDF: more text extracted |
+| `data\raw\moca\annual-report-2019-20.pdf` | PyMuPDF | 241644 | 0 | 3.15 | pypdf | 232601 | 0 | 10.4 | PyMuPDF: more text extracted |
+| `data\raw\moca\annual-report-2022-23.pdf` | PyMuPDF | 373203 | 0 | 3.37 | pypdf | 352436 | 0 | 15.6 | PyMuPDF: more text extracted |
+| `data\raw\moca\annual-report-2018-19.pdf` | PyMuPDF | 329314 | 0 | 3.02 | pypdf | 315241 | 0 | 12.81 | PyMuPDF: more text extracted |
+| `data\raw\moca\annual-report-2020-21.pdf` | PyMuPDF | 337711 | 0 | 3.11 | pypdf | 327971 | 0 | 11.62 | PyMuPDF: more text extracted |
+| `data\raw\moca\annual-report-2021-22.pdf` | PyMuPDF | 333601 | 0 | 3.02 | pypdf | 308015 | 0 | 15.87 | PyMuPDF: more text extracted |
+| `data\raw\dgca\upload-5246a2aa.pdf` | PyMuPDF | 191275 | 56 | 12.97 | pypdf | 162365 | 0 | 6.98 | PyMuPDF: more text extracted |
+| `data\raw\dgca\upload-2b704f8c.pdf` | PyMuPDF | 0 | 0 | 0.02 | pypdf | 0 | 0 | 0.01 | Neither: both parsers failed |
+| `data\raw\dgca\upload-f576f41e.pdf` | PyMuPDF | 0 | 0 | 0.0 | pypdf | 0 | 0 | 0.0 | Neither: both parsers failed |
+<!-- parsers:end -->
+
+<!-- prompts:start -->
+| Prompt | Accuracy | Correct | Tokens | Cost (INR) |
+|---|---:|---:|---:|---:|
+| v1 | 71.4% | 15/21 | 4546 | 0.079374 |
+| v2 | 100% | 21/21 | 9780 | 0.116773 |
+| v3 | 95.2% | 20/21 | 11924 | 0.127602 |
+| v4 | 100% | 21/21 | 10776 | 0.118736 |
+
+Test-set leakage: NONE
+<!-- prompts:end -->
+
+## D11 · Chunking: two strategies
+
+<!-- chunks:start -->
+| | fixed | structure |
+|---|---|---|
+| Documents | 5 | 5 |
+| Chunks | 827 | 5,326 |
+| Parents (bigger context) | 0 | 45 |
+| Tokens in all chunks | 327,647 | 277,957 |
+| Smallest | 80 | 2 |
+| 10% are below | 396 | 11 |
+| Median | 399 | 34 |
+| 90% are below | 399 | 100 |
+| Largest | 399 | 906 |
+| Tiny (under 20 tokens) | 0 | 1,302 |
+| Over the limit | 0 | 20 |
+| Exact duplicates | 0 | 14 |
+| Document with most chunks | MINISTRY OF CIVIL AVIATION (44%) | MINISTRY OF CIVIL AVIATION (52%) |
+| of kind `list` | 0 | 38 |
+| of kind `table` | 0 | 30 |
+| of kind `text` | 827 | 5,258 |
+
+Chunk limit: 400 tokens. Histogram (tokens: chunks):
+
+```
+fixed
+       0-49                                0
+      50-99                                1
+    100-199                                2
+    200-299                                1
+    300-399 ############################## 823
+    400-599                                0
+    600-999                                0
+      1000+                                0
+structure
+       0-49 ############################## 3582
+      50-99 ##########                     1204
+    100-199 ###                            358
+    200-299 #                              71
+    300-399 #                              88
+    400-599                                22
+    600-999                                1
+      1000+                                0
+```
+
+
+<!-- chunks:end -->
+
+### D11 · My decision
+
+Spot checks: 5 per strategy, seed 11.
+
+| # | Strategy | Document, page | Tokens | Makes sense alone? | Problem |
+|---|---|---|---:|---|---|
+| 1 | structure | arr fear, p.57 | 45 | No | Garbled PDF text and incomplete heading |
+| 2 | structure | arr fear, p.57 | 33 | No | Tiny, incomplete role description |
+| 3 | structure | arr fear, p.68 | 72 | Partly | OCR errors and fragmented context |
+| 4 | structure | arr fear, p.89 | 21 | No | Very small isolated table fragment |
+| 5 | structure | MINISTRY OF CIVIL AVIATION, p.117 | 49 | Partly | Financial table lacks sufficient context |
+| 6 | fixed | MINISTRY OF CIVIL AVIATION, p.231 | 398 | Partly | Starts mid-sentence; heading path is noisy |
+| 7 | fixed | MINISTRY OF CIVIL AVIATION, p.231 | 397 | Partly | Continuation and unclear table context |
+| 8 | fixed | MINISTRY OF CIVIL AVIATION, p.241 | 399 | Mostly | Readable discussion, but starts mid-sentence |
+| 9 | fixed | arr fear, p.33 | 399 | Partly | Heading path is corrupted |
+| 10 | fixed | arr fear, p.160 | 399 | Partly | OCR errors and unclear section boundary |
+
+**Question 1:** What compensation does DGCA require for a flight cancelled with less than 2 weeks' notice?
+
+- Structure chunk: **#13 (page 5)**.
+- Fixed chunk: **#5379 (page 5)**.
+- I would rather show the model structure chunk #13 because it keeps the cancellation heading and clauses 3.3.1 and 3.3.2 together.
+
+Under CAR Section 3.3.2, compensation is in addition to a full ticket refund, or an acceptable alternate flight:
+- Up to 1 hour: INR 5,000 or booked one-way basic fare plus airline fuel charge, whichever is less.
+- More than 1 hour and up to 2 hours: INR 7,500 or the fare plus fuel charge, whichever is less.
+- More than 2 hours: INR 10,000 or the fare plus fuel charge, whichever is less.
+
+**My strategy choice: structure**
+
+I chose structure because its 357-token chunk #13 preserves the complete cancellation section for Question 1, whereas fixed chunk #5379 starts partway through the section. Structure has 5,326 chunks and a median of 34 tokens; fixed has 827 chunks and a median of 399 tokens. Structure produces more tiny chunks, so this is a trade-off.
+
+**Chunk size:** 400 tokens, because it keeps the main cancellation clauses together in chunk #13 while allowing larger tables or code blocks when necessary.
+
+### One thing that went wrong today, and how I fixed it
+
+The Answer key heading was missing from NOTES.md, so searching for Question 1 initially returned no result. I searched the stored chunks in both strategies and verified the answer against CIVIL AVIATION REQUIREMENTS, page 5, clauses 3.3.1 and 3.3.2.
+
+Some annual-report PDF samples also contained garbled extracted text. I recorded this as an extraction-quality issue rather than treating those samples as reliable content.
