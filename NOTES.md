@@ -1165,3 +1165,49 @@ After correcting v4 to use the verified corpus and adding one targeted rule dist
 - Fallbacks: 18
 
 The fresh evaluation confirms that the revised v4 correctly classified all 20 benchmark questions.
+
+### D10 ? Queue, worker recovery and Docker Compose
+
+#### Worker interruption and recovery
+
+- Documents eligible for the original job: 12 (the requested limit was 20).
+- Original job ID: `d1adb6a4d134463e82a4c86be106af18`.
+- At worker interruption: queued 0, running 2, done 8, failed 2.
+- After starting a replacement worker: done 10, skipped 0, failed 2.
+- Final database check: 10 documents and 10 distinct external IDs; no duplicate IDs.
+- Neon `ingest_items` check: 10 done and 2 failed; maximum attempts observed: 2.
+- Worker recovery succeeded. Exact recovery time was not measured.
+
+#### Dead-letter list and retry
+
+| Stage | Items | What I did |
+|---|---:|---|
+| Parse failure (`no_text_layer`) | 2 | Inspected dead-letter output and retried using `--retry-failed`; both still failed because the PDFs have no text layer |
+
+- Failed files:
+  - `data/raw/dgca/upload-f576f41f.pdf`
+  - `data/raw/dgca/upload-2b704f8c.pdf`
+- Retry job ID: `2a0e1654a2c944f5b0335f6baead0b96`.
+- Retry queued 4 items; final result: 2 done and 2 failed.
+- The two scanned PDFs need OCR before they can be parsed successfully.
+
+#### Docker Compose
+
+- Added `REDIS_URL` to the shared application environment.
+- Added the optional `.env` file to the API and worker services.
+- Added the worker service using `flyright.workers.main.WorkerSettings`.
+- Mounted `data/raw` read-only in the worker container.
+- `docker compose config --quiet` passed.
+- `docker compose up --build -d` completed successfully.
+- `docker compose ps`: API healthy, worker running, PostgreSQL healthy and Redis healthy. The one-shot migration service completed successfully.
+
+#### Report and capacity comparison
+
+- `scripts/ingest_report.py` and `docs/INGEST_REPORT.md` were not present in the repository when checked.
+- Fresh ingestion report and capacity comparison remain pending.
+
+#### Remaining checks
+
+- First-run throughput and seconds-per-document measurements: not recorded.
+- Live Render ingestion and unauthenticated-request status: not verified.
+- Exact time taken for interrupted items to recover: not measured.

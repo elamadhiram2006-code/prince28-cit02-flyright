@@ -56,11 +56,10 @@ def plan(
         if not digest:
             continue
 
-        identifier = document_id(digest)
-        if identifier in seen:
+        if digest in seen:
             continue
 
-        seen.add(identifier)
+        seen.add(digest)
         selected.append(record)
 
         if limit and len(selected) >= limit:
