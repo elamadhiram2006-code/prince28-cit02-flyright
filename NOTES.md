@@ -1166,7 +1166,7 @@ After correcting v4 to use the verified corpus and adding one targeted rule dist
 
 The fresh evaluation confirms that the revised v4 correctly classified all 20 benchmark questions.
 
-### D10 ? Queue, worker recovery and Docker Compose
+### D10 - Queue, worker recovery and Docker Compose
 
 #### Worker interruption and recovery
 
@@ -1184,12 +1184,13 @@ The fresh evaluation confirms that the revised v4 correctly classified all 20 be
 |---|---:|---|
 | Parse failure (`no_text_layer`) | 2 | Inspected dead-letter output and retried using `--retry-failed`; both still failed because the PDFs have no text layer |
 
-- Failed files:
+- Failed files recorded in the original task notes:
   - `data/raw/dgca/upload-f576f41f.pdf`
   - `data/raw/dgca/upload-2b704f8c.pdf`
 - Retry job ID: `2a0e1654a2c944f5b0335f6baead0b96`.
 - Retry queued 4 items; final result: 2 done and 2 failed.
 - The two scanned PDFs need OCR before they can be parsed successfully.
+- Note: The generated ingestion report lists the first filename as `upload-f576f41e.pdf`, while the earlier task notes list `upload-f576f41f.pdf`. This filename discrepancy needs verification.
 
 #### Docker Compose
 
@@ -1201,13 +1202,57 @@ The fresh evaluation confirms that the revised v4 correctly classified all 20 be
 - `docker compose up --build -d` completed successfully.
 - `docker compose ps`: API healthy, worker running, PostgreSQL healthy and Redis healthy. The one-shot migration service completed successfully.
 
-#### Report and capacity comparison
+#### Ingestion report and capacity comparison
 
-- `scripts/ingest_report.py` and `docs/INGEST_REPORT.md` were not present in the repository when checked.
-- Fresh ingestion report and capacity comparison remain pending.
+- Created `scripts/ingest_report.py` to collect ingestion statistics from PostgreSQL.
+- Successfully generated `docs/INGEST_REPORT.md`.
+- Report generation is read-only and does not modify database records.
+- Ruff formatting and lint checks passed for the report script.
+
+Final report measurements (2026-11-30):
+
+| Metric | Result |
+|---|---:|
+| Ingestion jobs | 5 |
+| Items requested across jobs | 38 |
+| Total ingestion items | 38 |
+| Queued | 0 |
+| Running | 0 |
+| Done | 34 |
+| Skipped | 0 |
+| Failed | 4 |
+| Total recorded attempts | 42 |
+| Maximum attempts | 2 |
+| Pages recorded on ingestion items | 4,183 |
+| Stored documents | 30 |
+| Stored pages | 1,273 |
+| Estimated whitespace-separated words | 421,621 |
+| Parse failure records | 2 |
+
+Capacity comparison with `docs/CAPACITY.md` (2026-11-25 baseline):
+
+| Metric | Baseline | Current | Difference |
+|---|---:|---:|---:|
+| Pages | 1,288 | 1,273 | -15 |
+| Estimated tokens / words | 28,084 | 421,621 | +393,537 |
+
+- The baseline token estimate uses a character-based approximation.
+- The current database measurement counts whitespace-separated words.
+- These measurements use different methods and are not directly equivalent.
+- The report records recent ingestion jobs and failed ingestion items.
+- Four failed ingestion items correspond to two scanned PDFs that were retried and still lack a text layer.
+
+#### Personal learning notes
+
+1. I learned how a worker can recover unfinished tasks after an interruption.
+2. I learned how duplicate checks prevent the same documents from being stored multiple times.
+3. I learned that scanned PDFs without a text layer need OCR before processing.
 
 #### Remaining checks
 
 - First-run throughput and seconds-per-document measurements: not recorded.
 - Live Render ingestion and unauthenticated-request status: not verified.
 - Exact time taken for interrupted items to recover: not measured.
+- The discrepancy in the failed PDF filename between the earlier notes and generated report needs verification.
+
+**D10 conclusion:** Worker interruption and recovery, duplicate verification, dead-letter inspection and retry, Docker Compose setup, ingestion reporting, capacity page comparison and personal learning notes are documented. First-run throughput, live Render verification, exact recovery timing and the failed PDF filename discrepancy remain outstanding.
