@@ -2,7 +2,7 @@
 
 ---
 
-## D03 · Database and PostgreSQL Verification
+## D03 Â· Database and PostgreSQL Verification
 
 ### 1. PostgreSQL Query Plan Verification
 
@@ -108,7 +108,7 @@ The database loader successfully demonstrated idempotency across repeated runs. 
 
 ---
 
-## D04 · Docker and Testing
+## D04 Â· Docker and Testing
 
 ### 1. Docker Setup
 
@@ -144,7 +144,7 @@ The loader detected that all 20 records were unchanged.
 
 ---
 
-## D05 · CI/CD and Going Live
+## D05 Â· CI/CD and Going Live
 
 ### 1. Live Deployment
 
@@ -322,7 +322,7 @@ One improvement to make the first request faster would be to keep the Render ser
 
 ---
 
-## D06 · Downloader and Resume Verification
+## D06 Â· Downloader and Resume Verification
 
 ### 1. Downloader Implementation
 
@@ -388,7 +388,7 @@ Get-ChildItem data -Recurse -Filter *.part
 
 Previously recorded result: No `.part` files found during that check.
 
-### 5. Real Download Interruption and Resume — Pending
+### 5. Real Download Interruption and Resume â€” Pending
 
 The automated tests verify the downloader's resume behaviour.
 
@@ -409,7 +409,7 @@ A permitted source and its publisher's download conditions must be verified befo
 
 ---
 
-## D06 · Collecting the Corpus
+## D06 Â· Collecting the Corpus
 
 ### 1. Starting Target
 
@@ -435,10 +435,10 @@ Latest measured dataset report:
 
 The four valid PDFs in the measured D06 dataset were:
 
-1. Passenger Denied Boarding Cancellation and Delay CAR — 8 pages.
-2. Refund of Airline Tickets CAR — 3 pages.
-3. Persons with Disability and Reduced Mobility CAR — 13 pages.
-4. Accessibility Standards and Guidelines for Civil Aviation 2022 — 110 pages.
+1. Passenger Denied Boarding Cancellation and Delay CAR â€” 8 pages.
+2. Refund of Airline Tickets CAR â€” 3 pages.
+3. Persons with Disability and Reduced Mobility CAR â€” 13 pages.
+4. Accessibility Standards and Guidelines for Civil Aviation 2022 â€” 110 pages.
 
 The complete file list and SHA-256 fingerprints are recorded in `data/manifest.jsonl`.
 
@@ -518,13 +518,13 @@ The capacity documentation records the measured corpus, full-corpus estimates an
 
 Documentation commit:
 
-`c1891c1` — `docs: update dataset and capacity measurements`
+`c1891c1` â€” `docs: update dataset and capacity measurements`
 
 Pull Request #35 was merged into `main`.
 
 Final merge commit:
 
-`996f111` — Merge pull request #35.
+`996f111` â€” Merge pull request #35.
 
 The local `main` branch was verified as synchronized with `origin/main`, with a clean working tree.
 
@@ -540,7 +540,7 @@ The local `main` branch was verified as synchronized with `origin/main`, with a 
 
 ---
 
-## D07 · PDF Parsing Quality Notes
+## D07 Â· PDF Parsing Quality Notes
 
 ### 1. Parsing Implementation
 
@@ -622,9 +622,9 @@ Findings:
 - Extracted text was available.
 - Headings were detected on subsequent pages.
 - Some initial pages had empty heading arrays.
-- Section headings such as `SECTION 3 – AIR TRANSPORT` and `3.3 Cancellation of Flight` were identified.
+- Section headings such as `SECTION 3 â€“ AIR TRANSPORT` and `3.3 Cancellation of Flight` were identified.
 
-**Accessibility Standards and Guidelines — Project Team**
+**Accessibility Standards and Guidelines â€” Project Team**
 
 - Text extraction was verified.
 - Headings including `Project Team`, `Disclaimer`, `Preface`, and `Acknowledgement` were identified.
@@ -683,7 +683,7 @@ Production version verified:
 
 ---
 
-## D09 · Streaming Chat API, Classification and Structured Metadata Extraction
+## D09 Â· Streaming Chat API, Classification and Structured Metadata Extraction
 
 ### 1. Chat API Implementation
 
@@ -1104,7 +1104,7 @@ The previous API process on port 8000 returned stale data. Restarting the applic
 - [x] Extraction retry and validation implemented.
 - [x] Extraction script implemented.
 - [x] Unit tests passed.
-- [x] PostgreSQL integration tests passed — 35 passed.
+- [x] PostgreSQL integration tests passed â€” 35 passed.
 - [x] Ruff lint passed.
 - [x] All 12 parsed documents successfully extracted.
 - [x] Top-level `doc_kind` metadata verified.
@@ -1301,7 +1301,7 @@ Review at least three files manually. Fill in the final column with the better p
 Test-set leakage: NONE
 <!-- prompts:end -->
 
-## D11 · Chunking: two strategies
+## D11 Â· Chunking: two strategies
 
 <!-- chunks:start -->
 | | fixed | structure |
@@ -1349,7 +1349,7 @@ structure
 
 <!-- chunks:end -->
 
-### D11 · My decision
+### D11 Â· My decision
 
 Spot checks: 5 per strategy, seed 11.
 
@@ -1388,3 +1388,54 @@ I chose structure because its 357-token chunk #13 preserves the complete cancell
 The Answer key heading was missing from NOTES.md, so searching for Question 1 initially returned no result. I searched the stored chunks in both strategies and verified the answer against CIVIL AVIATION REQUIREMENTS, page 5, clauses 3.3.1 and 3.3.2.
 
 Some annual-report PDF samples also contained garbled extracted text. I recorded this as an extraction-quality issue rather than treating those samples as reliable content.
+
+## D12 · Corpus Embeddings
+
+### Local embedding run
+
+- Model: `BAAI/bge-small-en-v1.5`
+- Dimensions: 384
+- Strategy: structure
+- Unique chunk texts: 15,500
+- Successfully embedded: 15,500
+- Tokens: 682,706
+- Requests: 969
+- Time: 1,632 seconds
+- New vectors: 23.8 MB
+
+### Cache verification
+
+Reran the embedding script with the same model.
+
+- Total chunk texts: 15,500
+- Cached: 15,500
+- Remaining to embed: 0
+- New embedding requests: 0
+- Tokens used: 0
+
+**D12 embedding conclusion:** All 15,500 unique chunk texts were embedded successfully. A second run confirmed that the cache works and avoids duplicate embedding requests.
+
+## D12 - Embedding Model Comparison
+
+### Local model: BAAI/bge-small-en-v1.5
+
+- Dimensions: 384
+- Answerable questions: 8
+- Hit@5: 0.875 (7 of 8)
+- MRR: 0.597
+- Chunks ranked: 20,723
+- Evaluation completed successfully.
+
+### Gemini model: gemini-embedding-001
+
+- Dimensions: 768
+- Total unique chunk texts: 15,500
+- Cached vectors after latest attempt: 880
+- Remaining vectors: 14,620
+- Evaluation status: Incomplete.
+- Failure: HTTP 429 (API quota/rate limit).
+- Completed embedding batches remain cached and can be resumed.
+
+### Comparison conclusion
+
+The local BGE model completed retrieval evaluation with Hit@5 of 0.875 and MRR of 0.597. The Gemini evaluation could not be completed because the API repeatedly returned HTTP 429. A full two-model comparison remains pending until Gemini embedding succeeds.

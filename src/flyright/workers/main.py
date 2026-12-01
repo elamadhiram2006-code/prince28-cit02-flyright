@@ -10,6 +10,7 @@ from flyright.config import Settings, get_settings
 from flyright.db.ingest_jobs import IngestRepository
 from flyright.db.llm_calls import make_recorder
 from flyright.db.session import make_engine, make_sessionmaker
+from flyright.ingest.embed import build_embedder
 from flyright.ingest.fetch import make_client
 from flyright.llm.gateway import build_gateway
 from flyright.logging_setup import setup_logging
@@ -27,6 +28,7 @@ async def startup(ctx: dict) -> None:
     engine = make_engine(settings)
     sessionmaker = make_sessionmaker(engine)
     http = make_client(settings.ingest_concurrency)
+    embedder = build_embedder(settings)
 
     ctx.update(
         {
@@ -39,8 +41,18 @@ async def startup(ctx: dict) -> None:
                 recorder=make_recorder(sessionmaker),
             ),
             "pace": Pace(settings.ingest_rpm),
+            "embedder": embedder,
         }
     )
+
+    if embedder is None:
+        logger.warning("Embedding is disabled: no embedding API key is configured")
+    else:
+        logger.info(
+            "Embedding worker ready: model=%s dimensions=%s",
+            embedder.model,
+            embedder.dims,
+        )
 
     async with sessionmaker() as session:
         item_ids = await IngestRepository(session).open_item_ids()
@@ -57,6 +69,10 @@ async def startup(ctx: dict) -> None:
 
 async def shutdown(ctx: dict) -> None:
     """Close worker resources cleanly."""
+    embedder = ctx.get("embedder")
+    if embedder is not None and hasattr(embedder, "aclose"):
+        await embedder.aclose()
+
     http = ctx.get("http")
     if http is not None:
         await http.aclose()

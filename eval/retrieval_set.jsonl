@@ -1,0 +1,10 @@
+﻿{"question":"What compensation does DGCA require for a flight cancelled with less than 2 weeks' notice?","expect":[{"doc":"CIVIL AVIATION REQUIREMENTS","page":5}]}
+{"question":"What compensation is available when an airline cancels a flight?","expect":[{"doc":"CIVIL AVIATION REQUIREMENTS","page":5}]}
+{"question":"What happens when a flight is delayed?","expect":[{"doc":"CIVIL AVIATION REQUIREMENTS","page":6}]}
+{"question":"How does the notice period affect passenger compensation?","expect":[{"doc":"CIVIL AVIATION REQUIREMENTS","page":5}]}
+{"question":"What are the passenger's rights when boarding is denied?","expect":[{"doc":"CIVIL AVIATION REQUIREMENTS","page":4}]}
+{"question":"Is my flight on time today?","expect":[]}
+{"question":"What are the rules for lost, delayed, or damaged baggage?","expect":[]}
+{"question":"How does an alternate flight affect compensation eligibility?","expect":[{"doc":"CIVIL AVIATION REQUIREMENTS","page":4}]}
+{"question":"Which DGCA regulations apply to different flight disruptions?","expect":[{"doc":"CIVIL AVIATION REQUIREMENTS"}]}
+{"question":"How can passengers claim compensation from an airline?","expect":[{"doc":"CIVIL AVIATION REQUIREMENTS","page":7}]}

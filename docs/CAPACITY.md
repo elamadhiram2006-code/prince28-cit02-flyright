@@ -87,3 +87,49 @@ The corpus targets have not yet been reached. Continue collecting only permitted
 Corpus targets have not yet been reached. Continue collecting permitted, relevant documents.
 
 <!-- END GENERATED CONTENT -->
+
+<!-- vectors:start -->
+
+## Vector capacity estimate
+
+**Measurement date:** 2026-12-01
+**Chunk strategy:** `structure`
+**Full corpus target:** 1,200 pages
+
+| Metric | Measured / estimated value |
+|---|---:|
+| Current pages | 1,743 |
+| Current chunks | 20,723 |
+| Current unique chunk texts | 15,500 |
+| Current unique chunk tokens | 682,706 |
+| Scale factor | 0.688x |
+| Projected chunks | 14,267 |
+| Projected unique vectors | 10,671 |
+| Projected tokens | 470,021 |
+
+### Vector storage estimates
+
+Each vector dimension is estimated at 4 bytes. Index storage is
+estimated at approximately the same size as the raw vector payload.
+
+| Model dimensions | Raw vectors | Index estimate | Combined estimate |
+|---:|---:|---:|---:|
+| Configured model (768) | 31.26 MiB | 31.26 MiB | 62.53 MiB |
+| 3072 dimensions (3,072) | 125.05 MiB | 125.05 MiB | 250.10 MiB |
+| 256 dimensions (256) | 10.42 MiB | 10.42 MiB | 20.84 MiB |
+
+### One-time embedding cost
+
+- Assumed price: $0.15 per million tokens.
+- Assumed exchange rate: Rs 95 per US dollar.
+- Estimated cost: $0.0705 (approximately Rs 6.70).
+
+### Notes
+
+- Estimates scale the measured corpus by the target-to-current page ratio.
+- Vector estimates exclude PostgreSQL row and table overhead.
+- Index size is an approximate planning allowance, not a measured index.
+- Actual costs depend on the selected embedding provider and its pricing.
+- The configured model dimensions come from the project settings.
+
+<!-- vectors:end -->
