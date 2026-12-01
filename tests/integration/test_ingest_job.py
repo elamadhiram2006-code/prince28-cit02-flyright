@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from flyright.config import Settings
 from flyright.db.ingest_jobs import IngestRepository
 from flyright.db.models import Chunk, Document, IngestItem
+from flyright.workers import main as worker_main
 from flyright.workers.ingest import Permanent, ingest_document
 
 
@@ -274,3 +275,50 @@ async def test_failed_extraction_still_chunks_and_later_refreshes_metadata(
     assert [chunk.id for chunk in refreshed_chunks] == first_chunk_ids
     assert all(chunk.metadata_["doc_kind"] == "guideline" for chunk in refreshed_chunks)
     assert calls == 2
+
+
+@pytest.mark.asyncio
+async def test_worker_startup_recovers_all_20_unfinished_items(ingest_db, monkeypatch):
+    async with ingest_db() as session:
+        repository = IngestRepository(session)
+        job_id = await repository.create(
+            [{"url": f"https://example.com/document-{number}.pdf"} for number in range(20)]
+        )
+        item_ids = list(
+            await session.scalars(
+                select(IngestItem.id).where(IngestItem.job_id == job_id).order_by(IngestItem.id)
+            )
+        )
+
+        # Simulate a worker stopping while half its items are running.
+        for item_id in item_ids[:10]:
+            item = await session.get(IngestItem, item_id)
+            item.status = "running"
+            item.attempts = 1
+
+        await session.commit()
+
+    queued_ids = []
+
+    class FakeQueue:
+        def __init__(self, redis):
+            pass
+
+        async def put(self, ids):
+            queued_ids.extend(ids)
+            return len(ids)
+
+    monkeypatch.setattr(worker_main, "make_engine", lambda settings: object())
+    monkeypatch.setattr(worker_main, "make_sessionmaker", lambda engine: ingest_db)
+    monkeypatch.setattr(worker_main, "make_client", lambda concurrency: object())
+    monkeypatch.setattr(worker_main, "build_gateway", lambda settings, recorder: object())
+    monkeypatch.setattr(worker_main, "make_recorder", lambda factory: object())
+    monkeypatch.setattr(worker_main, "setup_logging", lambda level: None)
+    monkeypatch.setattr(worker_main, "Queue", FakeQueue)
+
+    ctx = worker_context(ingest_db)
+    ctx["redis"] = object()
+
+    await worker_main.startup(ctx)
+
+    assert set(item_ids).issubset(set(queued_ids))

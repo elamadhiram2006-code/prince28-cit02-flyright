@@ -24,7 +24,7 @@ from flyright.ingest.fetch import (
     Source,
     fetch_one,
 )
-from flyright.ingest.parse import ParseError, parse_file
+from flyright.ingest.parse import ParseError, parse_file, parse_pdf_ocr
 from flyright.ingest.store import document_id, save_document, save_failure
 from flyright.llm.extract import extract
 from flyright.llm.prompts import latest_version
@@ -225,7 +225,15 @@ async def process(
         stored_record.setdefault("licence", "unknown")
 
         try:
-            parsed = parse_file(path)
+            try:
+                parsed = parse_file(path)
+            except ParseError as exc:
+                if path.suffix.lower() != ".pdf" or exc.reason != "no_text_layer":
+                    raise
+
+                # Scanned PDF: fall back to Tesseract OCR.
+                parsed = parse_pdf_ocr(path, language="eng")
+
         except ParseError as exc:
             await save_failure(session, stored_record, exc)
             raise Permanent(f"Parsing failed: {exc.reason}") from exc

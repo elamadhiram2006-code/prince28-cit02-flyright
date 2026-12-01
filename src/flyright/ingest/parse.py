@@ -1,6 +1,7 @@
 """Turn one raw file into clean, structured pages."""
 
 import re
+import shutil
 import unicodedata
 from collections import Counter
 from dataclasses import dataclass, field
@@ -462,7 +463,7 @@ def parse_file(
     path: Path,
     pdf_parser: str = "pymupdf",
 ) -> ParsedDoc:
-    """Select a parser by file type. Always report failures as ParseError."""
+    """Select a parser by file type, with OCR fallback for scanned PDFs."""
     path = Path(path)
     suffix = path.suffix.lower()
 
@@ -474,7 +475,15 @@ def parse_file(
                     "unsupported_parser",
                     f"Unknown PDF parser: {pdf_parser}",
                 )
-            return parser(path)
+
+            try:
+                return parser(path)
+            except ParseError as exc:
+                if exc.reason != "no_text_layer":
+                    raise
+                if shutil.which("tesseract") is None:
+                    raise
+                return parse_pdf_ocr(path)
 
         if suffix in {".html", ".htm"}:
             return parse_html(path)

@@ -91,3 +91,17 @@ Baseline snapshot date: 2026-11-25
 - Item page counts and stored database page counts are reported separately.
 - Failed ingestion items and parse failure records are separate measurements.
 - This report describes the database at generation time.
+
+## Day 10 — Queue and worker recovery
+
+- Added `POST /v1/ingest` and `GET /v1/ingest/{job_id}`.
+- Added the ARQ worker service using Redis.
+- Full test suite: 135 passed.
+- Ingestion integration tests: 4 passed before the merge.
+- Ruff lint and formatting checks passed.
+- Docker API, database, Redis, and worker services started successfully.
+- Added an integration test that verifies worker startup re-queues 20 unfinished items (10 queued and 10 running).
+- Restarted the Docker worker against a 20-item test job. All 20 items were subsequently marked failed because the source returned a robots.txt restriction.
+- Live Gemini extraction was not validated because the configured API key was invalid.
+
+The recovery test verifies re-queuing; successful external document ingestion remains blocked by source-site access and valid Gemini credentials.
