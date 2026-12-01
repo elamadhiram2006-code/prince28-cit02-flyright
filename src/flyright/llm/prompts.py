@@ -3,8 +3,25 @@
 import re
 from pathlib import Path
 
-PROMPT_DIR = Path(__file__).resolve().parents[3] / "prompts"
 VERSION_PATTERN = re.compile(r"^([a-z][a-z0-9_]*)_v(\d+)\.md$")
+
+
+def _resolve_prompt_dir() -> Path:
+    """Find prompts in both source and installed Docker environments."""
+    candidates = [
+        Path(__file__).resolve().parents[3] / "prompts",
+        Path.cwd() / "prompts",
+        Path("/app/prompts"),
+    ]
+
+    for directory in candidates:
+        if directory.is_dir():
+            return directory
+
+    return candidates[1]
+
+
+PROMPT_DIR = _resolve_prompt_dir()
 
 
 def list_versions(task: str, prompts_dir: Path | None = None) -> list[str]:
@@ -55,7 +72,7 @@ def load_prompt(
 
 
 def latest_version(task: str, prompts_dir: Path | None = None) -> str:
-    """Return the newest available version."""
+    """Return the newest version."""
     available = list_versions(task, prompts_dir)
     if not available:
         raise FileNotFoundError(f"No prompts found for task: {task}")
