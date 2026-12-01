@@ -1,4 +1,4 @@
-"""Download, parse, and extract one ingestion item."""
+"""Download, parse, extract, and chunk one ingestion item."""
 
 import asyncio
 import hashlib
@@ -14,7 +14,9 @@ from arq import Retry
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from flyright.db.chunks import ChunkRepository
 from flyright.db.models import Document, IngestItem, Page
+from flyright.ingest.chunk import chunk_pages
 from flyright.ingest.fetch import (
     RETRYABLE,
     HostGate,
@@ -190,7 +192,7 @@ async def process(
     session: AsyncSession,
     item: IngestItem,
 ) -> tuple[str, int]:
-    """Process one item idempotently and return its status and page count."""
+    """Process one item, ensuring parsed documents also receive chunks."""
     record = item.record
 
     if not isinstance(record, dict):
@@ -246,7 +248,12 @@ async def process(
     pages = await session.scalar(select(func.count(Page.id)).where(Page.document_id == document.id))
     page_count = pages or 0
 
+    if page_count == 0:
+        return "skipped", 0
+
+    chunks = ChunkRepository(session)
     extraction_settings = ctx.get("extract") or {}
+
     version = extraction_settings.get("version") or latest_version("extract", settings.prompts_dir)
 
     metadata = document.metadata_ or {}
@@ -255,30 +262,57 @@ async def process(
         and metadata.get("extract_prompt_version") == version
     )
 
-    if already_extracted:
-        return "done", page_count
+    extraction_problem = ""
+    extraction_skipped = False
 
-    if page_count == 0:
-        return "skipped", 0
+    # Do not repeat a successful extraction for the same prompt version.
+    if not already_extracted:
+        pace = ctx.get("pace")
+        if pace is not None:
+            await pace.wait()
 
-    pace = ctx.get("pace")
-    if pace is not None:
-        await pace.wait()
+        result = await extract(
+            session,
+            ctx["gateway"],
+            document.id,
+            prompt_version=version,
+            chars=int(extraction_settings.get("chars", 6000)),
+            max_attempts=3,
+            schema=bool(extraction_settings.get("schema", False)),
+        )
 
-    result = await extract(
-        session,
-        ctx["gateway"],
-        document.id,
-        prompt_version=version,
-        chars=int(extraction_settings.get("chars", 6000)),
-        max_attempts=3,
-        schema=bool(extraction_settings.get("schema", False)),
-    )
+        if result.status == "failed":
+            # Remember the failure, but do not return before chunking.
+            extraction_problem = result.error or "Metadata extraction failed"
 
-    if result.status == "failed":
-        raise RuntimeError(result.error or "Metadata extraction failed")
+        elif result.status == "success":
+            # Existing chunks must receive the newly extracted metadata.
+            await chunks.refresh_metadata(document)
 
-    if result.status == "skipped":
+        elif result.status == "skipped":
+            extraction_skipped = True
+
+    # Chunk the parsed text even if extraction failed.
+    # Existing chunks of this strategy are left untouched.
+    if not await chunks.exists(document.id, settings.chunk_strategy):
+        pieces = chunk_pages(
+            await chunks.pages(document.id),
+            settings.chunk_strategy,
+            settings.chunk_tokens,
+            settings.chunk_overlap,
+        )
+
+        await chunks.replace(
+            document,
+            settings.chunk_strategy,
+            pieces,
+        )
+
+    # Only mark extraction as permanently failed after chunks are committed.
+    if extraction_problem:
+        raise Permanent(f"extract: {extraction_problem}")
+
+    if extraction_skipped:
         return "skipped", page_count
 
     return "done", page_count

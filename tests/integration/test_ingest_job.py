@@ -1,5 +1,7 @@
 """Integration tests for ingestion jobs and worker state transitions."""
 
+from types import SimpleNamespace
+
 import pytest
 from arq import Retry
 from sqlalchemy import select
@@ -7,7 +9,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from flyright.config import Settings
 from flyright.db.ingest_jobs import IngestRepository
-from flyright.db.models import IngestItem
+from flyright.db.models import Chunk, Document, IngestItem
 from flyright.workers import main as worker_main
 from flyright.workers.ingest import Permanent, ingest_document
 
@@ -15,7 +17,10 @@ from flyright.workers.ingest import Permanent, ingest_document
 @pytest.fixture
 async def ingest_db(database_url):
     engine = create_async_engine(database_url)
-    session_factory = async_sessionmaker(engine, expire_on_commit=False)
+    session_factory = async_sessionmaker(
+        engine,
+        expire_on_commit=False,
+    )
     try:
         yield session_factory
     finally:
@@ -56,7 +61,10 @@ async def test_successful_ingestion_is_idempotent(ingest_db, monkeypatch):
         calls.append(item.id)
         return "done", 2
 
-    monkeypatch.setattr("flyright.workers.ingest.process", successful_process)
+    monkeypatch.setattr(
+        "flyright.workers.ingest.process",
+        successful_process,
+    )
     ctx = worker_context(ingest_db)
 
     assert await ingest_document(ctx, item_id) == "done"
@@ -76,7 +84,10 @@ async def test_permanent_failure_is_not_retried(ingest_db, monkeypatch):
     async def permanent_process(ctx, session, item):
         raise Permanent("Unsupported document format")
 
-    monkeypatch.setattr("flyright.workers.ingest.process", permanent_process)
+    monkeypatch.setattr(
+        "flyright.workers.ingest.process",
+        permanent_process,
+    )
 
     result = await ingest_document(worker_context(ingest_db), item_id)
     item = await read_item(ingest_db, item_id)
@@ -94,7 +105,10 @@ async def test_temporary_failure_is_retried(ingest_db, monkeypatch):
     async def temporary_process(ctx, session, item):
         raise RuntimeError("Temporary network failure")
 
-    monkeypatch.setattr("flyright.workers.ingest.process", temporary_process)
+    monkeypatch.setattr(
+        "flyright.workers.ingest.process",
+        temporary_process,
+    )
 
     with pytest.raises(Retry):
         await ingest_document(worker_context(ingest_db), item_id)
@@ -103,6 +117,164 @@ async def test_temporary_failure_is_retried(ingest_db, monkeypatch):
     assert item.status == "queued"
     assert item.attempts == 1
     assert item.error == "Temporary network failure"
+
+
+@pytest.mark.asyncio
+async def test_worker_recovery_finds_abandoned_items(ingest_db):
+    async with ingest_db() as session:
+        repository = IngestRepository(session)
+        job_id = await repository.create(
+            [
+                {"url": "https://example.com/first.pdf"},
+                {"url": "https://example.com/second.pdf"},
+            ]
+        )
+        item_ids = list(
+            await session.scalars(
+                select(IngestItem.id).where(IngestItem.job_id == job_id).order_by(IngestItem.id)
+            )
+        )
+
+    first_id, second_id = item_ids
+
+    async with ingest_db() as session:
+        second = await session.get(IngestItem, second_id)
+        second.status = "running"
+        second.attempts = 1
+        await session.commit()
+
+    async with ingest_db() as session:
+        repository = IngestRepository(session)
+        recovered_ids = await repository.open_item_ids(job_id)
+
+    assert set(recovered_ids) == {first_id, second_id}
+
+
+@pytest.mark.asyncio
+async def test_failed_extraction_still_chunks_and_later_refreshes_metadata(
+    ingest_db,
+    database_url,
+    tmp_path,
+    monkeypatch,
+):
+    """Failed extraction must not prevent chunking; later success refreshes metadata."""
+    document_path = tmp_path / "fees.md"
+    document_path.write_text(
+        "# Fee rules\n\nFees change in 2024. The fee is fixed according to the published rules.",
+        encoding="utf-8",
+    )
+
+    settings = Settings(
+        app_env="ci",
+        database_url=database_url,
+        manifest_file=tmp_path / "data" / "manifest.jsonl",
+        chunk_strategy="structure",
+        chunk_tokens=100,
+        chunk_overlap=20,
+        ingest_max_tries=3,
+        _env_file=None,
+    )
+
+    ctx = {
+        "settings": settings,
+        "sessionmaker": ingest_db,
+        "http": None,
+        "gateway": None,
+        "extract": {
+            "version": "extract_v1",
+            "chars": 2000,
+            "schema": False,
+        },
+    }
+
+    record = {
+        "url": "https://x.test/fees.md",
+        "source": "x",
+        "licence": "CC BY 4.0",
+        "via": "http",
+        "path": str(document_path),
+        "sha256": "0" * 64,
+        "status": "downloaded",
+    }
+
+    calls = 0
+
+    async def fake_extract(session, gateway, document_id, **kwargs):
+        nonlocal calls
+        calls += 1
+
+        document = await session.get(Document, document_id)
+        metadata = dict(document.metadata_ or {})
+        metadata["extract_prompt_version"] = "extract_v1"
+
+        if calls == 1:
+            metadata["extract_status"] = "failed"
+            metadata["extract_error"] = "Simulated extraction failure"
+            document.metadata_ = metadata
+            await session.commit()
+
+            return SimpleNamespace(
+                status="failed",
+                error="Simulated extraction failure",
+            )
+
+        metadata["extract_status"] = "success"
+        metadata["extract_attempts"] = 1
+        metadata["doc_kind"] = "guideline"
+        metadata["extract"] = {
+            "doc_kind": "guideline",
+            "topics": ["fees"],
+        }
+        document.metadata_ = metadata
+        await session.commit()
+
+        return SimpleNamespace(
+            status="success",
+            error="",
+        )
+
+    monkeypatch.setattr(
+        "flyright.workers.ingest.extract",
+        fake_extract,
+    )
+
+    # First run: extraction fails, but the document must still be chunked.
+    _, first_item = await create_item(ingest_db, record)
+
+    assert await ingest_document(ctx, first_item) == "failed"
+    first_state = await read_item(ingest_db, first_item)
+    assert first_state.error.startswith("extract:")
+
+    async with ingest_db() as session:
+        document = await session.scalar(select(Document).where(Document.title == "Fee rules"))
+        assert document is not None
+
+        first_chunks = list(
+            await session.scalars(
+                select(Chunk).where(Chunk.document_id == document.id).order_by(Chunk.id)
+            )
+        )
+
+        assert first_chunks
+        first_chunk_ids = [chunk.id for chunk in first_chunks]
+        document_id = document.id
+
+    # Second run: extraction succeeds and refreshes existing chunk metadata.
+    _, second_item = await create_item(ingest_db, record)
+
+    assert await ingest_document(ctx, second_item) == "done"
+
+    async with ingest_db() as session:
+        refreshed_chunks = list(
+            await session.scalars(
+                select(Chunk).where(Chunk.document_id == document_id).order_by(Chunk.id)
+            )
+        )
+
+    assert len(refreshed_chunks) == len(first_chunk_ids)
+    assert [chunk.id for chunk in refreshed_chunks] == first_chunk_ids
+    assert all(chunk.metadata_["doc_kind"] == "guideline" for chunk in refreshed_chunks)
+    assert calls == 2
 
 
 @pytest.mark.asyncio
