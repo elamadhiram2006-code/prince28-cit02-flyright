@@ -13,6 +13,7 @@ dependencies = [
     "asyncpg>=0.32.0",
     "cryptography>=50.0.2",
     "fastapi>=0.163.1",
+    "fastembed>=0.9.1",
     "httpx>=0.28.1",
     "protego>=0.7.0",
     "pydantic-settings>=2.16.3",

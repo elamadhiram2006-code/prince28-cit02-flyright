@@ -53,6 +53,16 @@ class Settings(BaseSettings):
     chunk_strategy: Literal["fixed", "structure"] = "structure"
     chunk_tokens: int = 400
     chunk_overlap: int = 60
+    # Embeddings (Day 12).
+    # Uses GEMINI_API_KEY unless EMBED_API_KEY is explicitly set.
+    embed_model: str = "gemini-embedding-001"
+    # Gemini Matryoshka embeddings can be truncated to this dimension.
+    embed_dims: int = 768
+    embed_base_url: str = "https://generativelanguage.googleapis.com/v1beta/openai"
+    embed_api_key: str = ""
+    embed_batch: int = 16
+    # Stay within the Gemini embedding token-per-minute limit.
+    embed_tpm: int = 25000
 
     @field_validator("database_url", mode="before")
     @classmethod

@@ -1,4 +1,4 @@
-"""Download, parse, extract, and chunk one ingestion item."""
+"""Download, parse, extract, chunk, and embed one ingestion item."""
 
 import asyncio
 import hashlib
@@ -17,6 +17,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from flyright.db.chunks import ChunkRepository
 from flyright.db.models import Document, IngestItem, Page
 from flyright.ingest.chunk import chunk_pages
+from flyright.ingest.embed import (
+    RETRYABLE as EMBED_RETRYABLE,
+)
+from flyright.ingest.embed import (
+    EmbeddingError,
+    embed_chunks,
+)
 from flyright.ingest.fetch import (
     RETRYABLE,
     HostGate,
@@ -192,7 +199,7 @@ async def process(
     session: AsyncSession,
     item: IngestItem,
 ) -> tuple[str, int]:
-    """Process one item, ensuring parsed documents also receive chunks."""
+    """Process one item, ensuring parsed documents also receive chunks and embeddings."""
     record = item.record
 
     if not isinstance(record, dict):
@@ -231,7 +238,6 @@ async def process(
                 if path.suffix.lower() != ".pdf" or exc.reason != "no_text_layer":
                     raise
 
-                # Scanned PDF: fall back to Tesseract OCR.
                 parsed = parse_pdf_ocr(path, language="eng")
 
         except ParseError as exc:
@@ -265,7 +271,6 @@ async def process(
     extraction_problem = ""
     extraction_skipped = False
 
-    # Do not repeat a successful extraction for the same prompt version.
     if not already_extracted:
         pace = ctx.get("pace")
         if pace is not None:
@@ -282,18 +287,15 @@ async def process(
         )
 
         if result.status == "failed":
-            # Remember the failure, but do not return before chunking.
             extraction_problem = result.error or "Metadata extraction failed"
 
         elif result.status == "success":
-            # Existing chunks must receive the newly extracted metadata.
             await chunks.refresh_metadata(document)
 
         elif result.status == "skipped":
             extraction_skipped = True
 
-    # Chunk the parsed text even if extraction failed.
-    # Existing chunks of this strategy are left untouched.
+    # Create chunks if this document does not already have them.
     if not await chunks.exists(document.id, settings.chunk_strategy):
         pieces = chunk_pages(
             await chunks.pages(document.id),
@@ -308,7 +310,25 @@ async def process(
             pieces,
         )
 
-    # Only mark extraction as permanently failed after chunks are committed.
+    # Embed only uncached chunks belonging to this document.
+    embedder = ctx.get("embedder")
+    if embedder is not None:
+        try:
+            await embed_chunks(
+                session,
+                embedder,
+                settings.chunk_strategy,
+                batch=settings.embed_batch,
+                pace=ctx.get("embed_pace"),
+                document_id=document.id,
+            )
+        except EmbeddingError as exc:
+            if exc.status in {401, 404} or (
+                exc.status is not None and exc.status not in EMBED_RETRYABLE
+            ):
+                raise Permanent(f"Embedding failed permanently: {exc}") from exc
+            raise
+
     if extraction_problem:
         raise Permanent(f"extract: {extraction_problem}")
 

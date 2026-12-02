@@ -157,7 +157,7 @@ async def test_failed_extraction_still_chunks_and_later_refreshes_metadata(
     tmp_path,
     monkeypatch,
 ):
-    """Failed extraction must not prevent chunking; later success refreshes metadata."""
+    """Failed extraction must not prevent chunking or embedding."""
     document_path = tmp_path / "fees.md"
     document_path.write_text(
         "# Fee rules\n\nFees change in 2024. The fee is fixed according to the published rules.",
@@ -180,6 +180,7 @@ async def test_failed_extraction_still_chunks_and_later_refreshes_metadata(
         "sessionmaker": ingest_db,
         "http": None,
         "gateway": None,
+        "embedder": object(),
         "extract": {
             "version": "extract_v1",
             "chars": 2000,
@@ -198,6 +199,17 @@ async def test_failed_extraction_still_chunks_and_later_refreshes_metadata(
     }
 
     calls = 0
+    embedding_calls = []
+
+    async def fake_embed_chunks(session, embedder, strategy, **kwargs):
+        embedding_calls.append(
+            {
+                "embedder": embedder,
+                "strategy": strategy,
+                "document_id": kwargs.get("document_id"),
+            }
+        )
+        return {"embedded": 1, "tokens": 20, "batches": 1}
 
     async def fake_extract(session, gateway, document_id, **kwargs):
         nonlocal calls
@@ -237,8 +249,12 @@ async def test_failed_extraction_still_chunks_and_later_refreshes_metadata(
         "flyright.workers.ingest.extract",
         fake_extract,
     )
+    monkeypatch.setattr(
+        "flyright.workers.ingest.embed_chunks",
+        fake_embed_chunks,
+    )
 
-    # First run: extraction fails, but the document must still be chunked.
+    # First run: extraction fails, but the document must still be chunked and embedded.
     _, first_item = await create_item(ingest_db, record)
 
     assert await ingest_document(ctx, first_item) == "failed"
@@ -276,6 +292,12 @@ async def test_failed_extraction_still_chunks_and_later_refreshes_metadata(
     assert all(chunk.metadata_["doc_kind"] == "guideline" for chunk in refreshed_chunks)
     assert calls == 2
 
+    # Both attempts must request embeddings for this exact document.
+    assert len(embedding_calls) == 2
+    assert all(call["document_id"] == document_id for call in embedding_calls)
+    assert all(call["embedder"] is ctx["embedder"] for call in embedding_calls)
+    assert all(call["strategy"] == settings.chunk_strategy for call in embedding_calls)
+
 
 @pytest.mark.asyncio
 async def test_worker_startup_recovers_all_20_unfinished_items(ingest_db, monkeypatch):
@@ -312,6 +334,7 @@ async def test_worker_startup_recovers_all_20_unfinished_items(ingest_db, monkey
     monkeypatch.setattr(worker_main, "make_sessionmaker", lambda engine: ingest_db)
     monkeypatch.setattr(worker_main, "make_client", lambda concurrency: object())
     monkeypatch.setattr(worker_main, "build_gateway", lambda settings, recorder: object())
+    monkeypatch.setattr(worker_main, "build_embedder", lambda settings: None)
     monkeypatch.setattr(worker_main, "make_recorder", lambda factory: object())
     monkeypatch.setattr(worker_main, "setup_logging", lambda level: None)
     monkeypatch.setattr(worker_main, "Queue", FakeQueue)
@@ -322,3 +345,4 @@ async def test_worker_startup_recovers_all_20_unfinished_items(ingest_db, monkey
     await worker_main.startup(ctx)
 
     assert set(item_ids).issubset(set(queued_ids))
+    assert ctx["embedder"] is None
