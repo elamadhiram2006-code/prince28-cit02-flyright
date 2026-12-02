@@ -13,7 +13,9 @@ from flyright.config import Settings, get_settings
 from flyright.db.ingest_jobs import IngestRepository
 from flyright.db.llm_calls import UsageRepository
 from flyright.db.repository import DocumentRepository
+from flyright.ingest.embed import Embedder
 from flyright.llm.gateway import LLMGateway
+from flyright.retrieval.retriever import Retriever
 from flyright.workers.queue import Queue
 
 
@@ -40,6 +42,33 @@ async def get_repo(
 def get_gateway(request: Request) -> LLMGateway:
     """Provide the configured LLM gateway."""
     return request.app.state.gateway
+
+
+def get_embedder(request: Request) -> Embedder:
+    """Provide the configured embedding model."""
+    embedder = getattr(request.app.state, "embedder", None)
+
+    if embedder is None:
+        raise HTTPException(
+            status_code=503,
+            detail="No embedding model is configured: set GEMINI_API_KEY.",
+        )
+
+    return embedder
+
+
+async def get_retriever(
+    request: Request,
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    embedder: Annotated[Embedder, Depends(get_embedder)],
+) -> Retriever:
+    """Provide a retriever for the current request."""
+    return Retriever(
+        session,
+        embedder,
+        request.app.state.settings,
+        request.app.state.query_vectors,
+    )
 
 
 async def get_usage_repo(
@@ -108,6 +137,7 @@ def require_admin(request: Request) -> None:
 
 SettingsDep = Annotated[Settings, Depends(get_app_settings)]
 GatewayDep = Annotated[LLMGateway, Depends(get_gateway)]
+RetrieverDep = Annotated[Retriever, Depends(get_retriever)]
 UsageDep = Annotated[UsageRepository, Depends(get_usage_repo)]
 IngestRepoDep = Annotated[IngestRepository, Depends(get_ingest_repo)]
 QueueDep = Annotated[Queue, Depends(get_queue)]

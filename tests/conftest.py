@@ -9,11 +9,13 @@ from flyright.api.deps import (
     get_manifest,
     get_queue,
     get_repo,
+    get_retriever,
     get_usage_repo,
 )
 from flyright.api.main import create_app
 from flyright.config import Settings
 from flyright.llm.gateway import FakeLLM, LLMGateway
+from tests.unit.helpers import hit
 
 SAMPLE = [
     {"id": "001", "title": "Alpha guideline", "year": 2023},
@@ -143,6 +145,29 @@ class FakeQueue:
         pass
 
 
+class FakeRetriever:
+    def __init__(self):
+        self.hits = [
+            hit(1, "Passengers may be entitled to compensation."),
+            hit(2, "Airlines must provide assistance to eligible passengers."),
+        ]
+        self.seen = {}
+        self.error = None
+        self.settings = None
+
+    async def search(self, query, k=5, filters=None, **options):
+        self.seen = {
+            "query": query,
+            "k": k,
+            "filters": filters or {},
+        }
+
+        if self.error is not None:
+            raise self.error
+
+        return self.hits[:k]
+
+
 @pytest.fixture
 def llm():
     return FakeLLM()
@@ -159,7 +184,12 @@ def fake_queue():
 
 
 @pytest.fixture
-def client(tmp_path, llm, fake_ingest_repo, fake_queue):
+def retriever():
+    return FakeRetriever()
+
+
+@pytest.fixture
+def client(tmp_path, llm, fake_ingest_repo, fake_queue, retriever):
     settings = Settings(
         app_env="ci",
         data_file=tmp_path / "records.json",
@@ -173,6 +203,7 @@ def client(tmp_path, llm, fake_ingest_repo, fake_queue):
     app.dependency_overrides[get_ingest_repo] = lambda: fake_ingest_repo
     app.dependency_overrides[get_queue] = lambda: fake_queue
     app.dependency_overrides[get_manifest] = lambda: INGEST_MANIFEST
+    app.dependency_overrides[get_retriever] = lambda: retriever
 
     with TestClient(app) as test_client:
         yield test_client

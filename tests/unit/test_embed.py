@@ -255,6 +255,8 @@ async def test_token_pace():
 
 def test_build_embedder():
     settings = Settings(
+        app_env="ci",
+        database_url="postgresql://localhost:5432/unused",
         embed_api_key="",
         gemini_api_key="",
         _env_file=None,
@@ -262,13 +264,17 @@ def test_build_embedder():
     assert build_embedder(settings) is None
 
     settings = Settings(
+        app_env="ci",
+        database_url="postgresql://localhost:5432/unused",
         embed_api_key="test-key",  # pragma: allowlist secret
         embed_model="gemini-embedding-2",
         embed_dims=256,
         embed_batch=16,
         _env_file=None,
     )
+
     embedder = build_embedder(settings)
+
     assert isinstance(embedder, ApiEmbedder)
     assert embedder.model == "gemini-embedding-2"
     assert embedder.dims == 256

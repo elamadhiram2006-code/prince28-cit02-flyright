@@ -1,5 +1,6 @@
 """PostgreSQL repository for document operations."""
 
+import math
 import re
 from typing import Any
 
@@ -9,6 +10,31 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from flyright.db.models import Document
 
 FILTER_KEY = re.compile(r"^[a-z_][a-z0-9_]{0,40}$")
+
+
+def _value_candidates(value: str) -> list[Any]:
+    """Return possible typed values for a string metadata filter."""
+    candidates: list[Any] = [value]
+    normalized = value.strip()
+
+    if normalized != value:
+        candidates.append(normalized)
+
+    lowered = normalized.lower()
+    if lowered in {"true", "false"}:
+        candidates.append(lowered == "true")
+
+    try:
+        number = float(normalized)
+    except ValueError:
+        return candidates
+
+    if math.isfinite(number):
+        if number.is_integer():
+            candidates.append(int(number))
+        candidates.append(number)
+
+    return candidates
 
 
 def to_dict(doc: Document) -> dict[str, Any]:

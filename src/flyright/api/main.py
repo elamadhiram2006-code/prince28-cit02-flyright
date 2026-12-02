@@ -18,9 +18,11 @@ from flyright.api.routes import chat
 from flyright.api.routes.documents import router as documents_router
 from flyright.api.routes.health import router as health_router
 from flyright.api.routes.ingest import router as ingest_router
+from flyright.api.routes.search import router as search_router
 from flyright.config import Settings, get_settings
 from flyright.db.llm_calls import make_recorder
 from flyright.db.session import make_engine, make_sessionmaker
+from flyright.ingest.embed import build_embedder
 from flyright.llm.gateway import build_gateway
 from flyright.logging_setup import setup_logging
 from flyright.workers.main import run_embedded
@@ -46,16 +48,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             settings,
             make_recorder(app.state.session_factory),
         )
+        app.state.embedder = build_embedder(settings)
+        app.state.query_vectors = {}
         app.state.queue = None
+
+        worker_task = None
+        ready_task = None
 
         try:
             try:
                 app.state.queue = await Queue.connect(settings.redis_url)
             except Exception:
                 logger.exception("Redis queue unavailable; ingestion endpoints will return 503")
-
-            worker_task = None
-            ready_task = None
 
             try:
                 if settings.worker_in_api:
@@ -97,7 +101,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 if app.state.queue is not None:
                     await app.state.queue.close()
             finally:
-                await engine.dispose()
+                try:
+                    embedder = app.state.embedder
+                    if embedder is not None:
+                        close = getattr(embedder, "aclose", None)
+                        if close is not None:
+                            await close()
+                finally:
+                    await engine.dispose()
 
     app = FastAPI(title=settings.app_name, lifespan=lifespan)
     app.state.system_prompt = chat.load_prompt(settings.prompts_dir)
@@ -114,6 +125,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(documents_router)
     app.include_router(chat.router, prefix="/v1")
     app.include_router(ingest_router)
+    app.include_router(search_router, prefix="/v1")
 
     return app
 
