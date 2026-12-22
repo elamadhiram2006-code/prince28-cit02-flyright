@@ -16,6 +16,22 @@ from flyright.db.models import Base  # noqa: E402
 
 target_metadata = Base.metadata
 
+
+# def include_object(object, name, type_, reflected, compare_to):
+#     # Ignore the unrelated legacy Neon test table.
+#     # This preserves the table and its existing data.
+#     if type_ == "table" and reflected and name == "playing_with_neon":
+#         return False
+
+#     return True
+
+
+def include_object(object, name, type_, reflected, compare_to):
+    # Ignore the unrelated legacy Neon test table.
+    # This preserves the table and its existing data.
+    return not (type_ == "table" and reflected and name == "playing_with_neon")
+
+
 config.set_main_option(
     "sqlalchemy.url",
     get_settings().database_url.replace("%", "%%"),
@@ -24,11 +40,13 @@ config.set_main_option(
 
 def run_migrations_offline() -> None:
     url = config.get_main_option("sqlalchemy.url")
+
     context.configure(
         url=url,
         target_metadata=target_metadata,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
+        include_object=include_object,
     )
 
     with context.begin_transaction():
@@ -39,6 +57,7 @@ def do_run_migrations(connection: Connection) -> None:
     context.configure(
         connection=connection,
         target_metadata=target_metadata,
+        include_object=include_object,
     )
 
     with context.begin_transaction():
