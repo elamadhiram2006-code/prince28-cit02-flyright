@@ -1497,3 +1497,43 @@ I chose `local:BAAI/bge-base-en-v1.5` because it achieved 1.000 Hit@5 (8/8 answe
 - Second run: 15,500/15,500 cached; 0 remaining.
 - Second-run elapsed time: 4.1 seconds.
 - Gemini Embedding comparison was attempted but the free-tier API returned HTTP 429 quota errors; local FastEmbed models were used for the completed comparison.
+
+---
+
+## D13 · Task 4 – Ask Your Corpus
+
+### 1. Search API Verification
+
+API started using:
+
+```powershell
+uv run poe dev
+
+
+
+
+```
+
+### 2. Metadata Filter Verification
+- Tested `doc_kind=guideline`.
+- Filter was accepted and returned valid JSON.
+- Count: 0 results.
+
+### 3. Unanswerable Question Test
+- Query: `Is my flight on time today?`
+- Requested k=3.
+- Valid JSON returned; count: 0.
+- No relevance scores available.
+
+### 4. Invalid Filter Validation
+- Tested `Bad-Name=1`.
+- Received HTTP 400 Bad Request.
+- Response: `Invalid filter name: Bad-Name`.
+- Invalid filter validation passed.
+
+### 5. Pending Verification
+- Complete Gemini embeddings and PostgreSQL vector indexing.
+- Repeat answerable and unanswerable searches.
+- Record relevance scores and determine the refusal threshold.
+
+Task 4 API tests completed. Semantic relevance verification remains pending until embeddings are indexed.
