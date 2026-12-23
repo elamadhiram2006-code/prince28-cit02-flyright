@@ -1537,3 +1537,35 @@ uv run poe dev
 - Record relevance scores and determine the refusal threshold.
 
 Task 4 API tests completed. Semantic relevance verification remains pending until embeddings are indexed.
+
+## D13 · The index: recall against speed
+
+<!-- index:start -->
+996 vectors, 50 queries, k = 10.
+
+| Search | recall@10 | p95 ms | median ms |
+|---|---:|---:|---:|
+| Exact (no index) | 100% | 84.0 | 52.3 |
+| HNSW, ef_search = 10 | 100% | 366.1 | 49.4 |
+| HNSW, ef_search = 40 | 100% | 278.7 | 58.0 |
+| HNSW, ef_search = 100 | 100% | 336.0 | 52.0 |
+
+EXPLAIN ANALYZE (ef_search = 10):
+
+```
+Limit  (cost=1285.10..1285.11 rows=1 width=12) (actual time=5.622..5.624 rows=10.00 loops=1)
+  Buffers: shared hit=4061
+  ->  Sort  (cost=1285.10..1285.11 rows=1 width=12) (actual time=5.620..5.621 rows=10.00 loops=1)
+        Sort Key: ((embedding <=> '[...]'::vector))
+        Sort Method: top-N heapsort  Memory: 25kB
+        Buffers: shared hit=4061
+        ->  Seq Scan on chunks  (cost=0.00..1285.09 rows=1 width=12) (actual time=1.048..5.453 rows=996.00 loops=1)
+              Filter: ((embedding IS NOT NULL) AND ((strategy)::text = 'structure'::text))
+              Rows Removed by Filter: 14627
+              Buffers: shared hit=4061
+Planning:
+  Buffers: shared hit=1
+Planning Time: 0.105 ms
+Execution Time: 5.654 ms
+```
+<!-- index:end -->
